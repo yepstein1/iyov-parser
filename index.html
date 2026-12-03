@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Iyov Parser</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+Hebrew:wght@400;500;600;700&family=Frank+Ruhl+Libre:wght@400;500;700&family=Source+Sans+3:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* VOICE: a quiet study page, a chumash on a shtender
+   IDEA: a printed chumash folio, with grammar inked over the text in colored layers
+   PICTURE: the pesukim themselves, colored by tag
+   COLOUR and TYPE: parchment, ink, rubric red; Noto Serif Hebrew + Frank Ruhl Libre + Source Sans 3
+   LAYOUT: one column; aliyah navigation up top; a parsing panel docked at the bottom */
+:root{
+  color-scheme:light;
+  --paper:#EFE8D8;--paper-card:#F8F3E6;--paper-card-2:#F2EBDA;
+  --ink:#2B2013;--ink-soft:#5C4E3A;--ink-faint:#7E705A;--rubric:#A32F1F;
+  --border:#D8CBAA;--border-strong:#C6B78F;
+  --gender-color:#B23A2E;--qty-color:#9C7A0A;--binyan-color:#A6238B;--person-color:#C45A00;--focus-ring:#1F3A5F;
+  --pos-N:#1F3A5F;--pos-V:#1F5C3A;--pos-A:#7A5A12;--pos-P:#5B3572;--pos-R:#7A3A22;
+  --pos-C:#5C5344;--pos-T:#6B4321;--pos-D:#1F5A56;--pos-S:#4A5A1A;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  color-scheme:dark;
+  --paper:#1B1712;--paper-card:#241F18;--paper-card-2:#2A241B;
+  --ink:#ECE4D2;--ink-soft:#BBAE93;--ink-faint:#9A8D74;--rubric:#E0836B;
+  --border:#3A3226;--border-strong:#4A4030;
+  --gender-color:#E2695A;--qty-color:#D9AA3E;--binyan-color:#D97AC2;--person-color:#FF9F45;--focus-ring:#A9C4E8;
+  --pos-N:#A9C4E8;--pos-V:#9FD9B3;--pos-A:#E8C878;--pos-P:#D3AEE8;--pos-R:#E8B39F;
+  --pos-C:#C9C2AF;--pos-T:#E0B384;--pos-D:#9CD8D2;--pos-S:#C7DC8E;
+}}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --paper:#1B1712;--paper-card:#241F18;--paper-card-2:#2A241B;
+  --ink:#ECE4D2;--ink-soft:#BBAE93;--ink-faint:#9A8D74;--rubric:#E0836B;
+  --border:#3A3226;--border-strong:#4A4030;
+  --gender-color:#E2695A;--qty-color:#D9AA3E;--binyan-color:#D97AC2;--person-color:#FF9F45;--focus-ring:#A9C4E8;
+  --pos-N:#A9C4E8;--pos-V:#9FD9B3;--pos-A:#E8C878;--pos-P:#D3AEE8;--pos-R:#E8B39F;
+  --pos-C:#C9C2AF;--pos-T:#E0B384;--pos-D:#9CD8D2;--pos-S:#C7DC8E;
+}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 'Source Sans 3',system-ui,sans-serif;padding:28px 16px 200px;overflow-x:clip}
+.page{max-width:780px;margin:0 auto;display:flex;flex-direction:column;gap:22px}
+h1{font-family:'Frank Ruhl Libre',Georgia,serif;font-weight:700;font-size:clamp(1.7rem,5vw,2.3rem);line-height:1.1;margin:0;text-wrap:balance}
+.ref-line{font-family:'Noto Serif Hebrew',serif;font-size:1.3rem;color:var(--rubric)}
+.ref-line .en{font-family:'Source Sans 3',sans-serif;font-size:.95rem;color:var(--ink-soft);margin-inline-start:.5em}
+.lede{font-size:.98rem;color:var(--ink-soft);max-width:64ch;margin:6px 0 0}
+.panel{background:var(--paper-card);border:1px solid var(--border);border-radius:14px;padding:16px 18px}
+.controls{display:flex;flex-direction:column;gap:12px}
+.ctitle{font-size:.85rem;color:var(--ink-faint);font-weight:600}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.toggle{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--border-strong);background:var(--paper-card-2);border-radius:999px;padding:8px 13px 8px 11px;cursor:pointer;font-size:.92rem;font-weight:500;user-select:none;min-height:40px}
+.toggle input{accent-color:var(--focus-ring);width:16px;height:16px;margin:0}
+.toggle:has(input:not(:checked)){opacity:.5}
+.dot{width:11px;height:11px;border-radius:50%;flex:none}
+.legend{display:flex;flex-wrap:wrap;gap:6px 8px}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:.84rem;color:var(--ink-soft);padding:3px 9px 3px 7px;border-radius:8px;background:var(--paper-card-2);border:1px solid var(--border)}
+.chip .sw{width:10px;height:10px;border-radius:3px;flex:none}
+.nav{display:flex;flex-wrap:wrap;gap:6px}
+.nav a{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;min-height:44px;padding:4px 12px;border-radius:10px;border:1px solid var(--border-strong);background:var(--paper-card-2);color:var(--ink);text-decoration:none;line-height:1.15}
+.nav a b{font-family:'Noto Serif Hebrew',serif;font-weight:600;font-size:1rem}
+.nav a small{font-size:.78rem;color:var(--ink-faint)}
+.nav a:hover,.nav a:focus-visible{border-color:var(--rubric);outline:none}
+.nav.ch a{min-width:44px;padding:4px 8px}
+.nav.ch a.on{background:var(--rubric);color:var(--paper-card);border-color:var(--rubric)}
+.pager{display:flex;justify-content:space-between;gap:10px}
+.pager a{display:inline-flex;align-items:center;min-height:44px;padding:6px 14px;border-radius:10px;border:1px solid var(--border-strong);background:var(--paper-card);color:var(--ink);text-decoration:none;font-weight:600}
+.pager a:hover{border-color:var(--rubric)}
+.loading{color:var(--ink-faint);text-align:center;padding:30px 0}
+.folio{background:var(--paper-card);border:1px solid var(--border-strong);border-radius:16px;padding:22px 20px;box-shadow:0 10px 26px -18px rgba(0,0,0,.35);display:flex;flex-direction:column;gap:14px}
+.aliyah{direction:rtl;display:flex;align-items:baseline;justify-content:space-between;gap:12px;border-bottom:1px solid var(--border-strong);padding:18px 0 6px;margin-top:6px}
+.aliyah:first-child{padding-top:0;margin-top:0}
+.aliyah h2{margin:0;font-family:'Noto Serif Hebrew',serif;font-size:1.35rem;font-weight:700;color:var(--rubric)}
+.aliyah span{font-size:.9rem;color:var(--ink-faint)}
+.perek{align-self:center;font-family:'Noto Serif Hebrew',serif;font-size:.95rem;color:var(--ink-soft);border:1px solid var(--border-strong);border-radius:999px;padding:1px 14px;margin:4px 0}
+.verse{display:flex;gap:.6em;align-items:flex-start;direction:rtl}
+.vnum{flex:none;min-width:1.9em;height:1.9em;padding:0 .2em;border-radius:999px;border:1.5px solid var(--rubric);color:var(--rubric);display:flex;align-items:center;justify-content:center;font-family:'Noto Serif Hebrew',serif;font-size:.95rem;font-weight:600;margin-top:.55em}
+.vline{direction:rtl;unicode-bidi:isolate;text-align:right;font-family:'Noto Serif Hebrew','Frank Ruhl Libre',serif;font-size:clamp(1.4rem,4.4vw,1.75rem);line-height:2.15;flex:1}
+.seg{display:inline;color:var(--ink);padding:.32em .1em;border-radius:5px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.seg .lt{outline:2px solid var(--person-color);outline-offset:1px;border-radius:3px}
+.ilet{font-size:.95rem;margin:0;padding:6px 10px;border-radius:8px;background:var(--paper-card-2);border:1px solid var(--border)}
+.ilet bdi{font-family:'Noto Serif Hebrew',serif;font-size:1.2em;font-weight:700}
+.seg:hover{box-shadow:0 0 0 1.5px var(--focus-ring)}
+.seg:focus-visible{outline:2px solid var(--focus-ring);outline-offset:1px}
+.seg.active{box-shadow:0 0 0 2px var(--rubric)}
+.w{white-space:nowrap}
+.kq{font-size:.55em;vertical-align:super;color:var(--rubric);font-family:'Source Sans 3',sans-serif}
+.show-pos .p-N{color:var(--pos-N)}.show-pos .p-V{color:var(--pos-V)}.show-pos .p-A{color:var(--pos-A)}.show-pos .p-P{color:var(--pos-P)}
+.show-pos .p-R{color:var(--pos-R)}.show-pos .p-C{color:var(--pos-C)}.show-pos .p-T{color:var(--pos-T)}.show-pos .p-D{color:var(--pos-D)}.show-pos .p-S{color:var(--pos-S)}
+.show-gender .mg{color:var(--gender-color);font-weight:700}
+.show-qty .mq{color:var(--qty-color);font-weight:700}
+.show-binyan .mb{color:var(--binyan-color);font-weight:700}
+.show-person .mp{color:var(--person-color);font-weight:700}
+.plain{color:var(--ink-faint);font-size:.9em}
+.mark{display:inline-flex;align-items:center;justify-content:center;font-family:'Noto Serif Hebrew',serif;color:var(--rubric);border:1px dashed var(--rubric);border-radius:4px;padding:0 .3em;font-size:.8em;margin-inline:.25em;cursor:help;line-height:1.5}
+.inspector{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);width:min(780px,calc(100% - 24px));max-height:46vh;overflow:auto;z-index:5;background:var(--paper-card);border:1px solid var(--border-strong);border-radius:14px;padding:12px 16px;box-shadow:0 12px 32px -12px rgba(0,0,0,.45);display:flex;flex-direction:column;gap:6px}
+.inspector .empty{color:var(--ink-faint);font-size:.92rem;text-align:center;padding:4px 0}
+.ihead{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.iword{font-family:'Noto Serif Hebrew',serif;font-size:1.6rem;direction:rtl;line-height:1.4}
+.iref{font-size:.85rem;color:var(--ink-faint);margin-inline-start:auto}
+.iclose{background:none;border:1px solid var(--border);color:var(--ink-soft);cursor:pointer;font:inherit;font-size:.85rem;padding:4px 10px;border-radius:8px;min-height:32px}
+.iclose:hover{color:var(--ink);border-color:var(--border-strong)}
+.igloss{font-size:1.05rem;font-weight:600}
+.igrid{display:flex;flex-wrap:wrap;gap:6px}
+.itag{font-size:.84rem;padding:2px 9px;border-radius:999px;background:var(--paper-card-2);border:1px solid var(--border);color:var(--ink-soft)}
+.inote{font-size:.9rem;color:var(--rubric);margin:0}
+.iwho{font-size:.95rem;margin:0;color:var(--ink)}
+.hp{font-family:'Noto Serif Hebrew',serif;font-size:1.15em;color:var(--person-color);font-weight:600}
+.icode{font-family:'IBM Plex Mono',monospace;font-size:.8rem;color:var(--ink-faint)}
+details.method{font-size:.93rem;color:var(--ink-soft)}
+details.method summary{cursor:pointer;color:var(--ink);font-weight:600;padding:4px 0}
+details.method p{margin:10px 0 0}
+details.method ul{margin:8px 0 0;padding-inline-start:1.2em;display:flex;flex-direction:column;gap:6px}
+footer{font-size:.84rem;color:var(--ink-faint);text-align:center}
+footer a{color:var(--ink-soft)}
+@media (max-width:480px){.folio{padding:16px 12px}.vline{line-height:2.3}.panel{padding:14px}}
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <h1>Sefer Iyov, parsed word by word</h1>
+    <div class="ref-line">סֵפֶר אִיּוֹב <span class="en">Iyov (Job) · 42 perakim · 1,070 pesukim</span></div>
+    <p class="lede">Every word carries the Open Scriptures Hebrew Bible's morphology tags: part of speech, gender, number, and binyan for verbs. Turn the layers on and off, pick a perek, and tap any word, prefix or suffix to see how it's parsed.</p>
+  </header>
+
+  <section class="panel controls">
+    <div class="ctitle">Layers</div>
+    <div class="row">
+      <label class="toggle"><input type="checkbox" id="tg-pos" checked><span class="dot" style="background:linear-gradient(135deg,var(--pos-N) 0 50%,var(--pos-V) 50%)"></span>Part of speech</label>
+      <label class="toggle"><input type="checkbox" id="tg-gender" checked><span class="dot" style="background:var(--gender-color)"></span>Gender letters</label>
+      <label class="toggle"><input type="checkbox" id="tg-qty" checked><span class="dot" style="background:var(--qty-color)"></span>Plural letters</label>
+      <label class="toggle"><input type="checkbox" id="tg-binyan" checked><span class="dot" style="background:var(--binyan-color)"></span>Binyan letters</label>
+      <label class="toggle"><input type="checkbox" id="tg-person" checked><span class="dot" style="background:var(--person-color)"></span>Person letters (who)</label>
+    </div>
+    <div class="legend" id="legend"></div>
+    <div class="ctitle">Perek</div>
+    <nav class="nav ch" id="nav"></nav>
+  </section>
+
+  <section class="folio show-pos show-gender show-qty show-binyan show-person" id="folio" aria-label="Sefer Iyov, color-coded by grammar"></section>
+  <nav class="pager" id="pager"></nav>
+
+  <details class="method">
+    <summary>How the colors are decided (checked against Gesenius)</summary>
+    <p>The text and every tag come from the <strong>Open Scriptures Hebrew Bible</strong> (Westminster Leningrad Codex with morphology, CC BY 4.0). The coloring rules were checked against <em>Gesenius' Hebrew Grammar</em> (Kautzsch–Cowley, 1910), cited as GKC.</p>
+    <ul>
+      <li><strong>Part of speech</strong> colors each tagged piece of a word. Prefixes (וְ, הַ, בְּ, לְ, מִ, כְּ, הֲ) and pronoun suffixes (־וֹ, ־ָם, ־ְךָ…) are separate pieces, so each gets its own color.</li>
+      <li><strong>Gender</strong> colors only the letter that marks the feminine: final ה or ת (GKC §80c–e). It does this only when the tag says feminine. So לַיְלָה (masculine, §90f) isn't marked. Numbers 3–10 have a feminine-looking ending when they count masculine nouns, as in שִׁבְעָה בָנִים (1:2, §97a); they are tagged masculine and aren't marked either. Feminine nouns with no feminine ending, such as אֶרֶץ, רוּחַ, עֵין (§80b, §122), have no letter to mark.</li>
+      <li><strong>Plural</strong> colors ־ים / ־ות, including the short spelling ־ֹת (written without the ו), and the construct ־ֵי (§87, §89c). It marks number only, not gender. Gesenius notes that masculine nouns can take ־ות and feminine nouns ־ים (§87p–q).</li>
+      <li><strong>Binyan</strong> colors only the prefix letter a stem adds:
+        <ul>
+          <li>נ־ for niphal past and participle; ה־ in its imperative and infinitive (§51).</li>
+          <li>ה־ for hifil and hofal where it survives (§53). It drops out after a prefix letter, as in וַיַּשְׁכֵּם (1:5), so nothing is colored there (§53q).</li>
+          <li>הִתְ־ / מִתְ־ / the ת after יִ־ for hitpael, including when the ת swaps places with ס/שׂ/שׁ/צ (§54b). Example: לְהִתְיַצֵּב (1:6).</li>
+          <li>The מ־ that every stem except qal puts on its participle (§52c).</li>
+        </ul>
+        Piel and pual otherwise mark their binyan only by doubling the middle letter (§52a), and qal adds nothing. Those verbs show no binyan letter, but the panel still names the binyan.</li>
+      <li><strong>Person letters</strong> color the letters on a verb that say <em>who</em> is doing the action:
+        <ul>
+          <li>Past tense: endings ־תִּי (I), ־תָּ / ־תְּ (you), ־ָה (she), ־נוּ (we), ־תֶם / ־תֶן (you, pl.), ־וּ (they). The bare form with no ending means "he" (GKC §44a).</li>
+          <li>Future tense: a prefix א (I), ת (you; she), י (he, they m.), נ (we), sometimes with an ending ־ִי (you f.), ־וּ / ־וּן (you, they m. pl.), ־נָה (f. pl.) (§47b–d, m).</li>
+          <li>Command forms use the future's endings without the prefix (§46).</li>
+        </ul>
+        Tap a colored letter to see what that letter itself is doing.
+        Example: in הֲשַׂמְתָּ (1:8), the ־תָּ means "you (m. sg.) set"; in תָּבֹא (1:7), the prefix ת means "you will come." A feminine past-tense ־ָה stays colored as feminine, since it marks gender and person at once.</li>
+      <li><strong>Kesiv/kri:</strong> where the written text (כְּתִיב) differs from what is read (קְרִי), the word is shown and parsed as read, marked with °. Tap it to see the written form.</li>
+      <li><strong>Glosses</strong> are short English meanings from the Brown-Driver-Briggs short definitions in Open Scriptures' Lexical Index, with the common words checked and rewritten by hand. Iyov has hundreds of rare poetic words, so treat the gloss as a starting point, not a translation.</li>
+    </ul>
+  </details>
+
+  <footer>Text &amp; morphology: <a href="https://hb.openscriptures.org">Open Scriptures Hebrew Bible</a> (CC BY 4.0), Westminster Leningrad Codex. Perek and pasuk numbers follow the standard division.</footer>
+</div>
+
+<section class="inspector" id="inspector" aria-live="polite"><div class="empty">Tap a word, prefix or suffix to see its grammar.</div></section>
+
+<script>
+(async()=>{
+const folio=document.getElementById('folio');
+folio.innerHTML='<div class="loading">Loading Sefer Iyov…</div>';
+let D;
+try { D = await fetch('job-data.json').then(r=>{ if(!r.ok) throw new Error(r.status); return r.json(); }); }
+catch(e){ folio.innerHTML='<div class="loading">Couldn\u2019t load the text. Reload the page to try again.</div>'; return; }
+const GLOSS = D.g;
+const PREFIX_GLOSS = {b:'in, with, by',c:'and',d:'the',l:'to, for',k:'like, as',m:'from',i:'(question marker: is it…?)'};
+const WORD_NOTES = {
+  '430':'Grammatically plural, but when it means the one God it takes singular verbs and adjectives. Gesenius calls it a "plural of majesty" (GKC §124g).',
+  '3915':'Ends in ה but is always masculine. Gesenius thinks the ־ָה is not the feminine ending at all; the word is probably a doubled form (GKC §90f).',
+  '776':'Feminine (GKC §122k), though it has no feminine ending (§80b), so there is no gender letter to mark. The dataset tags it "common."',
+  '7307':'Usually feminine (GKC §122o), with no feminine ending, so there is no gender letter to mark. The dataset tags it "common."',
+  '6440':'Always plural in form (פָּנִים), even when it means one face.',
+  '4325':'Looks like a dual, but Gesenius says מַיִם is really a plural (GKC §88d).',
+  '6153':'בֵּין הָעַרְבַּיִם, "between the two evenings": a dual form for the time toward evening.',
+  '3068':'The Name. It is written with these vowels, but read as Adonai.',
+  '4478 a':'מָן is the word the people asked when they first saw it: "what is it?"'
+};
+const CARDINAL_3_10 = {'7969':1,'702':1,'2568':1,'8337':1,'7651':1,'8083':1,'8672':1,'6235':1};
+const POS = {N:'Noun',V:'Verb',A:'Adjective',P:'Pronoun',R:'Preposition',C:'Conjunction',T:'Particle',D:'Adverb',S:'Suffix'};
+const GEN = {m:'masculine',f:'feminine',b:'common (either gender)',c:'common'};
+const NUM = {s:'singular',p:'plural',d:'dual'};
+const STATE = {a:'absolute',c:'construct (סמיכות)',d:'determined'};
+const PER = {'1':'1st person','2':'2nd person','3':'3rd person'};
+const STEM = {q:'Qal',N:'Niphal',p:'Piel',P:'Pual',h:'Hifil',H:'Hofal',t:'Hitpael',o:'Polel',O:'Polal',r:'Hitpolel',m:'Poel',M:'Poal',k:'Palel',K:'Pulal',Q:'Qal passive',l:'Pilpel',L:'Polpal',f:'Hitpalpel',D:'Nitpael',j:'Pealal',i:'Pilel',u:'Hotpaal',c:'Tifil',v:'Hishtafel',w:'Nitpalel',y:'Nitpoel',z:'Hitpoel'};
+const CONJ = {p:'past (perfect)',q:'past with vav (sequential perfect)',i:'future (imperfect)',w:'future with vav hahipuch (wayyiqtol)',h:'cohortative',j:'jussive',v:'imperative',r:'participle, active',s:'participle, passive',a:'infinitive absolute',c:'infinitive construct'};
+const ADJT = {a:'adjective',c:'cardinal number',g:'gentilic',o:'ordinal number'};
+const NOUNT = {c:'common',g:'gentilic',p:'proper name'};
+const PART = {a:'affirmation',d:'definite article',e:'exhortation',i:'interrogative',j:'interjection',m:'demonstrative',n:'negative',o:'direct object marker',r:'relative'};
+const PRON = {d:'demonstrative',f:'indefinite',i:'interrogative',p:'personal',r:'relative'};
+const SUFT = {p:'pronominal suffix',d:'directional ה ("toward")',h:'paragogic ה (extra ending)',n:'paragogic נ (extra ending)'};
+const PRON_GLOSS = {
+  '1cs':'me / my','2ms':'you / your (m.)','2fs':'you / your (f.)','3ms':'him / his','3fs':'her','1cp':'us / our',
+  '2mp':'you / your (m. pl.)','2fp':'you / your (f. pl.)','3mp':'them / their (m.)','3fp':'them / their (f.)','1bs':'me / my','1bp':'us / our'
+};
+const HEB_NUM = n => { if (n===15) return 'טו'; if (n===16) return 'טז';
+  const t=['','י','כ','ל'][Math.floor(n/10)]||'', u=['','א','ב','ג','ד','ה','ו','ז','ח','ט'][n%10]; return t+u; };
+const geresh = s => s.length>1 ? s.slice(0,-1)+'״'+s.slice(-1) : s+'׳';
+
+function clusters(text){
+  const out=[];
+  for (const ch of Array.from(text)){
+    const cp=ch.codePointAt(0);
+    if ((cp>=0x05D0 && cp<=0x05EA) || !out.length) out.push(ch); else out[out.length-1]+=ch;
+  }
+  return out;
+}
+function parse(code){
+  const p=code[0], r=code.slice(1);
+  if (p==='A'||p==='N') return {pos:p,type:r[0],gender:r[1],number:r[2],state:r[3]};
+  if (p==='P'||p==='S') return {pos:p,type:r[0],person:r[1],gender:r[2],number:r[3]};
+  if (p==='R'||p==='T') return {pos:p,type:r[0]||null};
+  if (p==='V'){
+    const stem=r[0],conj=r[1],t=r.slice(2);
+    if (conj==='r'||conj==='s') return {pos:'V',stem,conj,gender:t[0],number:t[1],state:t[2]};
+    if (conj==='a'||conj==='c') return {pos:'V',stem,conj};
+    return {pos:'V',stem,conj,person:t[0],gender:t[1],number:t[2]};
+  }
+  return {pos:p};
+}
+const HE=['p','v','c','a'], IMPF=['i','w','h','j'], PTC=['r','s'], SIB=['ס','ש','צ'];
+const has = (a,x) => a.indexOf(x)>=0;
+function markGender(p,sk,cl){
+  const n=sk.length, last=sk[n-1];
+  if (!n || p.gender!=='f') return [];
+  if ((p.pos==='N'||p.pos==='A'||(p.pos==='V'&&has(PTC,p.conj))) && (last==='ה'||last==='ת')){
+    if (p.number==='p' && last==='ת') return [];   // the ת of ־ות is colored as plural
+    return [n-1];
+  }
+  if (p.pos==='V' && (p.conj==='p'||p.conj==='q') && p.person==='3' && p.number==='s' && last==='ה') return [n-1];
+  return [];
+}
+function markQty(p,sk,cl){
+  const n=sk.length;
+  const nounish = p.pos==='N'||p.pos==='A'||(p.pos==='V'&&has(PTC,p.conj));
+  if (!nounish || (p.number!=='p'&&p.number!=='d') || n<2) return [];
+  const a=sk[n-2], b=sk[n-1];
+  if (a==='י'&&b==='ם') return [n-2,n-1];
+  if (a==='ו'&&b==='ת') return [n-2,n-1];
+  if (b==='ת' && /ֹ/.test(cl[n-2])) return [n-1];           // short spelling ־ֹת
+  if (p.state==='c' && b==='י'){
+    if (n>=3 && sk[n-3]==='ו' && a==='ת') return [n-3,n-2,n-1];   // ־וֹתֵי
+    if (a==='ת' && /ֹ/.test(cl[n-3]||'')) return [n-2,n-1];  // ־ֹתֵי
+    return [n-1];
+  }
+  return [];
+}
+function markBinyan(p,sk){
+  if (p.pos!=='V') return [];
+  const s=p.stem, c=p.conj;
+  if (s==='N'){
+    if (c==='v'||c==='c') return sk[0]==='ה'?[0]:[];
+    if (c==='a') return (sk[0]==='נ'||sk[0]==='ה')?[0]:[];
+    if ((has(HE,c)||has(PTC,c)) && sk[0]==='נ') return [0];
+    return [];
+  }
+  if (s==='h'||s==='H'){
+    if (has(HE,c) && sk[0]==='ה') return [0];
+    if (has(PTC,c) && sk[0]==='מ') return [0];
+    return [];
+  }
+  if (s==='t'||s==='r'){
+    const swapped = has(SIB,sk[1]) && (sk[2]==='ת'||sk[2]==='ט');
+    if (has(HE,c)){ if (sk[0]==='ה'&&sk[1]==='ת') return [0,1]; if (sk[0]==='ה'&&swapped) return [0,2]; if (sk[0]==='ה') return [0]; }
+    if (has(PTC,c)){ if (sk[0]==='מ'&&sk[1]==='ת') return [0,1]; if (sk[0]==='מ'&&swapped) return [0,2]; if (sk[0]==='מ') return [0]; }
+    if (has(IMPF,c)){ if (sk[1]==='ת') return [1]; if (swapped) return [2]; }
+    return [];
+  }
+  if (has(PTC,c) && s!=='q' && sk[0]==='מ') return [0];
+  return [];
+}
+const WHO = {'1cs':'I','2ms':'you (m. sg.)','2fs':'you (f. sg.)','3ms':'he / it','3fs':'she / it','1cp':'we','2mp':'you (m. pl.)','2fp':'you (f. pl.)','3mp':'they (m.)','3fp':'they (f.)','3cp':'they'};
+function markPerson(p,sk){
+  if (p.pos!=='V' || !p.person) return [];
+  const n=sk.length, end=k=>sk.slice(n-k).join(''), out=[];
+  const pn=p.person+p.gender+p.number;
+  if (p.conj==='p'||p.conj==='q'){
+    if (pn==='1cs') return end(2)==='תי' ? [n-2,n-1] : [];
+    if (pn==='2ms'||pn==='2fs'){ if (end(2)==='תה'||end(2)==='תי') return [n-2,n-1]; return sk[n-1]==='ת' ? [n-1] : []; }
+    if (pn==='3fs') return sk[n-1]==='ת' ? [n-1] : [];
+    if (pn==='1cp') return end(2)==='נו' ? [n-2,n-1] : [];
+    if (pn==='2mp') return end(2)==='תם' ? [n-2,n-1] : [];
+    if (pn==='2fp') return end(2)==='תן' ? [n-2,n-1] : [];
+    if (p.person==='3' && p.number==='p'){ if (end(2)==='ון') return [n-2,n-1]; return sk[n-1]==='ו' ? [n-1] : []; }
+    return [];
+  }
+  const pre = IMPF.indexOf(p.conj)>=0;
+  if (!pre && p.conj!=='v') return [];
+  if (pre){
+    const want = p.person==='1' ? (p.number==='p'?'נ':'א') : p.person==='2' ? 'ת' : (p.gender==='f' ? 'ת' : 'י');
+    if (sk[0]===want) out.push(0);
+  }
+  if (p.person==='2' && p.gender==='f' && p.number==='s' && sk[n-1]==='י') out.push(n-1);
+  if (p.number==='p' && p.gender==='m'){ if (end(2)==='ון') out.push(n-2,n-1); else if (sk[n-1]==='ו') out.push(n-1); }
+  if (p.number==='p' && p.gender==='f'){ if (end(2)==='נה') out.push(n-2,n-1); else if (sk[n-1]==='ן') out.push(n-1); }
+  return out;
+}
+function describe(p){
+  const L=[], add=(m,k)=>{ if (k && m[k]) L.push(m[k]); };
+  if (p.pos==='N'){ L.push('Noun · '+(NOUNT[p.type]||p.type)); add(GEN,p.gender); add(NUM,p.number); add(STATE,p.state); }
+  else if (p.pos==='A'){ L.push('Adjective · '+(ADJT[p.type]||p.type)); add(GEN,p.gender); add(NUM,p.number); add(STATE,p.state); }
+  else if (p.pos==='V'){ L.push('Verb · '+(STEM[p.stem]||p.stem)+' binyan'); add(CONJ,p.conj); add(PER,p.person); add(GEN,p.gender); add(NUM,p.number); add(STATE,p.state); }
+  else if (p.pos==='R'){ L.push('Preposition'); if (p.type==='d') L.push('with the article fused in'); }
+  else if (p.pos==='T'){ L.push('Particle · '+(PART[p.type]||p.type)); }
+  else if (p.pos==='P'){ L.push('Pronoun · '+(PRON[p.type]||p.type)); add(PER,p.person); add(GEN,p.gender); add(NUM,p.number); }
+  else if (p.pos==='S'){ L.push('Suffix · '+(SUFT[p.type]||p.type)); add(PER,p.person); add(GEN,p.gender); add(NUM,p.number); }
+  else L.push(POS[p.pos]||p.pos);
+  return L;
+}
+
+let SEGS=[];
+const BYCH={}; for (const vv of D.v){ (BYCH[vv[0]]=BYCH[vv[0]]||[]).push(vv); }
+const NCH=Math.max(...Object.keys(BYCH).map(Number));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const MARKS = {'x-pe':['פ','Psucha (פ): an open paragraph break in the Sefer Torah.'],'x-samekh':['ס','Stuma (ס): a closed paragraph break in the Sefer Torah.'],'x-reversednun':['׆','Inverted nun (נ״ן הפוכה): the two inverted nuns set off ויהי בנסע הארון (10:35–36).']};
+const nav=document.getElementById('nav'), pager=document.getElementById('pager');
+nav.innerHTML=Array.from({length:NCH},(_,i)=>'<a href="#perek-'+(i+1)+'" data-c="'+(i+1)+'"><b>'+geresh(HEB_NUM(i+1))+'</b><small>'+(i+1)+'</small></a>').join('');
+function renderChapter(ch){
+SEGS=[];
+const html=[];
+html.push('<div class="aliyah"><h2>פרק '+geresh(HEB_NUM(ch))+'</h2><span dir="ltr">Iyov '+ch+' · '+BYCH[ch].length+' pesukim</span></div>');
+for (const [c,v,items] of BYCH[ch]){
+  const line=[]; let joinNext=true;
+  for (const it of items){
+    if (it[0]==='s'){
+      const [_,type,text]=it;
+      if (MARKS[type]){ line.push(' <span class="mark" title="'+esc(MARKS[type][1])+'">'+esc(MARKS[type][0])+'</span>'); joinNext=false; continue; }
+      line.push('<span class="plain">'+esc(text)+'</span>');
+      joinNext = (type==='x-maqqef'); if (type==='x-paseq') joinNext=false;
+      continue;
+    }
+    const [_,text,morph,lemma,ketiv]=it;
+    const codes=morph.split('/'), texts=text.split('/'), lem=lemma.split('/');
+    let li=0, wordHtml='';
+    texts.forEach((t,i)=>{
+      const code=codes[i]||codes[codes.length-1], p=parse(code);
+      const lm = p.pos==='S' ? null : lem[li++];
+      const cl=clusters(t), sk=cl.map(x=>x[0]);
+      const g=markGender(p,sk,cl), q=markQty(p,sk,cl), b=markBinyan(p,sk), pm=markPerson(p,sk).filter(i=>!has(g,i)&&!has(b,i));
+      const id=SEGS.length;
+      SEGS.push({t, full:texts.join(''), p, code, lm, ref:[c,v], ketiv, puncta:/[\u05C4\u05C5]/.test(t), pm:pm.map(i=>cl[i]), pmIdx:pm, n:cl.length, g:g.map(i=>cl[i])});
+      let inner='';
+      cl.forEach((x,ci)=>{
+        const k=(has(g,ci)?' mg':'')+(has(q,ci)?' mq':'')+(has(b,ci)?' mb':'')+(has(pm,ci)?' mp':'');
+        inner += k ? '<span class="'+k.trim()+'">'+esc(x)+'</span>' : esc(x);
+      });
+      wordHtml+='<span class="seg p-'+p.pos+'" tabindex="0" role="button" data-i="'+id+'">'+inner+'</span>';
+    });
+    if (ketiv) wordHtml+='<span class="kq" title="Kesiv/kri: tap the word to see the written form">°</span>';
+    line.push((joinNext?'':' ')+'<span class="w">'+wordHtml+'</span>');
+    joinNext=false;
+  }
+  html.push('<div class="verse" id="v'+c+'-'+v+'"><span class="vnum" title="'+c+':'+v+'">'+HEB_NUM(v)+'</span><span class="vline">'+line.join('').trim()+'</span></div>');
+}
+folio.innerHTML=html.join('');
+nav.querySelectorAll('a').forEach(a=>a.classList.toggle('on', +a.dataset.c===ch));
+pager.innerHTML=(ch>1?'<a href="#perek-'+(ch-1)+'">← Perek '+geresh(HEB_NUM(ch-1))+'</a>':'<span></span>')+(ch<NCH?'<a href="#perek-'+(ch+1)+'">Perek '+geresh(HEB_NUM(ch+1))+' →</a>':'<span></span>');
+insp.innerHTML=EMPTY;
+}
+function route(scroll){
+  const m=/^#perek-(\d+)$/.exec(location.hash); let ch=m?+m[1]:1; if(!BYCH[ch]) ch=1;
+  renderChapter(ch); if (scroll) folio.scrollIntoView({block:'start'});
+}
+
+const insp=document.getElementById('inspector');
+const EMPTY='<div class="empty">Tap a word, prefix or suffix to see its grammar.</div>';
+function glossFor(s){
+  if (s.p.pos==='S'){
+    if (s.p.type==='p'){ const k=(s.p.person||'')+(s.p.gender||'')+(s.p.number||''); return PRON_GLOSS[k]||null; }
+    return SUFT[s.p.type]||null;
+  }
+  if (!s.lm) return null;
+  return GLOSS[s.lm] || PREFIX_GLOSS[s.lm] || null;
+}
+function personLine(s){
+  if (s.p.pos!=='V' || !s.p.person) return null;
+  const who=WHO[s.p.person+s.p.gender+s.p.number]; if (!who) return null;
+  const strip=x=>x.replace(/[\u0591-\u05AF\u05BD\u05C0\u05C3]/g,'');
+  const pre=[], suf=[];
+  s.pmIdx.forEach((i,k)=>{ (i===0 && s.n>2 ? pre : suf).push(strip(s.pm[k])); });
+  if (s.g.length && (s.p.conj==='p'||s.p.conj==='q')) suf.push(strip(s.g.join('')));
+  const parts=[]; if (pre.length) parts.push('\u0001'+pre.join('')+'־\u0002'); if (suf.length) parts.push('\u0001־'+suf.join('')+'\u0002');
+  if (!parts.length){
+    if (s.p.person==='3' && s.p.gender==='m' && s.p.number==='s' && (s.p.conj==='p'||s.p.conj==='q')) return 'Who: '+who+'. The past-tense "he" form has no ending: the bare stem means "he" (GKC §44a).';
+    if (s.p.conj==='v') return 'Who: '+who+'. The masculine singular command has no prefix or ending (GKC §46).';
+    return 'Who: '+who+'.';
+  }
+  return 'Who: '+who+', shown by '+parts.join(' and ')+'.';
+}
+function notesFor(s){
+  const n=[];
+  if (s.lm && WORD_NOTES[s.lm]) n.push(WORD_NOTES[s.lm]);
+  const sk=clusters(s.t).map(x=>x[0]), last=sk[sk.length-1];
+  if (s.lm && CARDINAL_3_10[s.lm] && s.p.gender==='m' && (last==='ה'||last==='ת'))
+    n.push('Its ending looks feminine, but numbers 3–10 take this form with masculine nouns, the "reverse gender" rule (GKC §97a). It is tagged masculine, so the ending is not marked.');
+  if (s.ketiv) n.push('Kesiv/kri: written (כְּתִיב) '+s.ketiv+', read (קְרִי) as shown. The parsing follows the reading.');
+  if (s.puncta) n.push('Has a dotted letter (נקודה), one of the ten places in the Torah with dots over letters. The ה of רְחֹקָה is dotted (Pesachim 93b).');
+  return n;
+}
+const STEM_SEC = {N:'§51',h:'§53',H:'§53',t:'§54',r:'§54',p:'§52c',P:'§52c'};
+function letterNote(s, mk){
+  const strip=x=>x.replace(/[\u0591-\u05AF\u05BD\u05C0\u05C3]/g,'');
+  const L='\u0001'+strip(mk.textContent)+'\u0002', p=s.p;
+  if (mk.classList.contains('mg')){
+    if (p.pos==='V' && (p.conj==='p'||p.conj==='q')) return 'You tapped '+L+': the feminine "she" ending of the past tense (GKC §44a, originally ־ַת).';
+    return 'You tapped '+L+': the feminine ending (GKC §80c–d). The tag marks this word feminine, so its final '+L+' is the feminine marker, not part of the root.';
+  }
+  if (mk.classList.contains('mq')){
+    if (p.state==='c') return 'You tapped '+L+': part of the plural ending, here in construct (סמיכות) form, "the … of" (GKC §89c).';
+    return 'You tapped '+L+': part of the '+(p.number==='d'?'dual':'plural')+' ending (GKC §87'+(p.number==='d'?', §88':'')+').';
+  }
+  if (mk.classList.contains('mb')){
+    const name=STEM[p.stem]||p.stem;
+    if (PTC.indexOf(p.conj)>=0 && mk.textContent[0]==='מ') return 'You tapped '+L+': the מ prefix that every binyan except qal puts on its participle, here '+name+' (GKC §52c).';
+    return 'You tapped '+L+': a prefix letter that marks the '+name+' binyan (GKC '+(STEM_SEC[p.stem]||'§39')+').';
+  }
+  if (mk.classList.contains('mp')){
+    const who=WHO[p.person+p.gender+p.number]||'';
+    return 'You tapped '+L+': part of the verb that tells you who is acting: '+who+' (GKC '+((p.conj==='p'||p.conj==='q')?'§44a':p.conj==='v'?'§46':'§47')+').';
+  }
+  return null;
+}
+function show(el, mk){
+  const s=SEGS[+el.dataset.i];
+  folio.querySelectorAll('.seg.active').forEach(x=>x.classList.remove('active'));
+  folio.querySelectorAll('.lt').forEach(x=>x.classList.remove('lt'));
+  el.classList.add('active');
+  if (mk) mk.classList.add('lt');
+  const ln = mk ? letterNote(s, mk) : null;
+  const gl=glossFor(s);
+  insp.innerHTML =
+    (ln?'<p class="ilet">'+esc(ln).replace(/\u0001/g,'<bdi dir="rtl">').replace(/\u0002/g,'</bdi>')+'</p>':'')+
+    '<div class="ihead"><div class="iword">'+esc(s.t)+'</div><span class="iref">'+(s.full!==s.t?'in '+esc(s.full)+' · ':'')+'Iyov '+s.ref[0]+':'+s.ref[1]+'</span><button class="iclose" type="button">Clear</button></div>'+
+    (gl?'<div class="igloss">'+esc(gl)+'</div>':'')+
+    '<div class="igrid">'+describe(s.p).map(t=>'<span class="itag">'+esc(t)+'</span>').join('')+'</div>'+
+    (personLine(s)?'<p class="iwho">'+esc(personLine(s)).replace(/\u0001/g,'<bdi dir="rtl" class="hp">').replace(/\u0002/g,'</bdi>')+'</p>':'')+
+    notesFor(s).map(t=>'<p class="inote">'+esc(t)+'</p>').join('')+
+    '<div class="icode">tag: '+esc(s.code)+(s.lm?' · Strong’s '+esc(s.lm):'')+'</div>';
+}
+folio.addEventListener('click', e=>{ const el=e.target.closest('.seg'); if (!el) return; const mk=e.target.closest('.mg,.mq,.mb,.mp'); show(el, mk && el.contains(mk) ? mk : null); });
+folio.addEventListener('keydown', e=>{ const el=e.target.closest('.seg'); if (el && (e.key==='Enter'||e.key===' ')){ e.preventDefault(); show(el); } });
+insp.addEventListener('click', e=>{ if (e.target.closest('.iclose')){ folio.querySelectorAll('.seg.active').forEach(x=>x.classList.remove('active')); folio.querySelectorAll('.lt').forEach(x=>x.classList.remove('lt')); insp.innerHTML=EMPTY; } });
+
+const legend=document.getElementById('legend');
+const chips=[['N','Noun'],['V','Verb'],['A','Adjective'],['P','Pronoun'],['R','Preposition'],['C','Conjunction'],['T','Particle'],['D','Adverb'],['S','Suffix']]
+  .map(([k,l])=>'<span class="chip"><span class="sw" style="background:var(--pos-'+k+')"></span>'+l+'</span>');
+legend.innerHTML=chips.join('');
+
+[['tg-pos','show-pos'],['tg-gender','show-gender'],['tg-qty','show-qty'],['tg-binyan','show-binyan'],['tg-person','show-person']].forEach(([id,cls])=>{
+  const el=document.getElementById(id);
+  const apply=()=>folio.classList.toggle(cls, el.checked);
+  el.addEventListener('change',apply); apply();
+});
+window.addEventListener('hashchange',()=>route(true));
+route(false);
+})();
+</script>
+</body>
+</html>
